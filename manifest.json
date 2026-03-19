@@ -1,0 +1,25 @@
+{
+  "name": "Nature's Call",
+  "short_name": "Nature's Call",
+  "description": "Community-powered restroom finder — because when the trail calls, you need answers fast.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#2C5F2E",
+  "theme_color": "#2C5F2E",
+  "orientation": "any",
+  "categories": ["navigation", "utilities"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

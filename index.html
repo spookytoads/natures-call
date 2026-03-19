@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nature's Call 🌿 — Find Nearby Restrooms</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#2C5F2E">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nature's Call">
+  <link rel="apple-touch-icon" href="icon-192.png">
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css"/>
+  <style>
+    :root {
+      --forest:     #2C5F2E;
+      --meadow:     #4A8C4D;
+      --sage:       #7FB069;
+      --bark:       #5C3317;
+      --wood:       #8B5E3C;
+      --driftwood:  #C4956A;
+      --gold:       #C9A228;
+      --amber:      #E8C547;
+      --cream:      #FFF8E7;
+      --parchment:  #F5EDD8;
+      --text-dark:  #2A1F0E;
+      --text-mid:   #5C4033;
+      --text-light: #8B7355;
+      --shadow:     rgba(44,95,46,0.15);
+      --border:     rgba(201,162,40,0.3);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--cream);
+      color: var(--text-dark);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── HEADER ─────────────────────────── */
+    #app-header {
+      background: var(--forest);
+      color: white;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+      z-index: 1000;
+    }
+    .logo { font-size: 1.6rem; line-height: 1; }
+    .app-title h1 { font-size: 1.15rem; font-weight: 800; color: var(--amber); letter-spacing: 0.01em; }
+    .app-title p  { font-size: 0.67rem; color: rgba(255,255,255,0.65); font-style: italic; margin-top: 1px; }
+
+    /* ── LAYOUT ─────────────────────────── */
+    #app-body { display: flex; flex: 1; min-height: 0; }
+
+    /* ── SIDEBAR ────────────────────────── */
+    #sidebar {
+      width: 360px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--cream);
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+      z-index: 500;
+      position: relative;
+    }
+
+    /* ── SEARCH ─────────────────────────── */
+    #search-panel {
+      padding: 11px 12px 9px;
+      background: var(--parchment);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .search-row { display: flex; gap: 6px; margin-bottom: 7px; }
+    #address-input {
+      flex: 1; min-width: 0;
+      padding: 8px 13px;
+      border: 1.5px solid var(--driftwood);
+      border-radius: 20px;
+      background: white;
+      font-size: 0.84rem;
+      color: var(--text-dark);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    #address-input:focus { border-color: var(--meadow); }
+    #address-input::placeholder { color: var(--text-light); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      padding: 8px 13px;
+      border: none; border-radius: 20px;
+      font-size: 0.8rem; font-weight: 600;
+      cursor: pointer; transition: all 0.18s;
+      white-space: nowrap; line-height: 1;
+    }
+    .btn-primary { background: var(--forest); color: white; }
+    .btn-primary:hover { background: var(--meadow); }
+    .btn-gps { background: var(--meadow); color: white; }
+    .btn-gps:hover { background: var(--forest); }
+    .btn-amber { background: var(--amber); color: var(--bark); }
+    .btn-amber:hover { background: var(--gold); }
+    .btn-ghost {
+      background: transparent; color: var(--forest);
+      border: 1.5px solid var(--meadow);
+    }
+    .btn-ghost:hover { background: rgba(74,140,77,0.1); }
+    .btn-sm { padding: 5px 10px; font-size: 0.74rem; }
+    .btn-block { width: 100%; border-radius: 9px; padding: 11px; font-size: 0.88rem; }
+
+    .filter-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 0.74rem; color: var(--text-mid);
+    }
+    .filter-row label { font-weight: 600; color: var(--text-dark); flex-shrink: 0; }
+    #radius-select {
+      padding: 4px 8px;
+      border: 1px solid var(--driftwood); border-radius: 12px;
+      background: white; font-size: 0.74rem; color: var(--text-dark); cursor: pointer;
+    }
+    #open-filter {
+      display: flex; align-items: center; gap: 4px;
+      font-size: 0.74rem; cursor: pointer; margin-left: 4px;
+    }
+    #open-filter input { accent-color: var(--forest); cursor: pointer; }
+    #results-count { margin-left: auto; font-size: 0.7rem; color: var(--text-light); font-style: italic; }
+
+    /* ── RESULTS LIST ───────────────────── */
+    #results-list {
+      flex: 1; overflow-y: auto; padding: 8px;
+    }
+    #results-list::-webkit-scrollbar { width: 4px; }
+    #results-list::-webkit-scrollbar-track { background: transparent; }
+    #results-list::-webkit-scrollbar-thumb { background: var(--driftwood); border-radius: 2px; }
+
+    /* ── STATES ─────────────────────────── */
+    .state-box { padding: 36px 20px; text-align: center; color: var(--text-mid); }
+    .state-emoji { font-size: 2.8rem; display: block; margin-bottom: 10px; }
+    .state-title { font-size: 0.98rem; font-weight: 700; color: var(--text-dark); margin-bottom: 6px; }
+    .state-sub { font-size: 0.78rem; line-height: 1.55; }
+    .spinner {
+      width: 32px; height: 32px;
+      border: 3px solid var(--parchment); border-top-color: var(--meadow);
+      border-radius: 50%; animation: spin 0.75s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── RESULT CARDS ───────────────────── */
+    .result-card {
+      background: white;
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: all 0.18s;
+      position: relative;
+    }
+    .result-card:hover { border-color: var(--meadow); box-shadow: 0 2px 10px var(--shadow); transform: translateY(-1px); }
+    .result-card.selected { border-color: var(--forest); background: #f1faf1; box-shadow: 0 3px 14px var(--shadow); }
+    .result-card.suggested { border-style: dashed; }
+
+    .card-top { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 3px; }
+    .type-icon { font-size: 1.25rem; flex-shrink: 0; margin-top: 1px; }
+    .card-name { font-weight: 700; font-size: 0.87rem; color: var(--text-dark); line-height: 1.3; flex: 1; }
+    .card-type-label { font-size: 0.71rem; color: var(--text-light); margin-top: 1px; }
+    .dist-badge {
+      padding: 2px 8px; border-radius: 10px; font-size: 0.68rem; font-weight: 700;
+      background: var(--parchment); color: var(--bark); border: 1px solid var(--driftwood);
+      flex-shrink: 0;
+    }
+    .card-address { font-size: 0.71rem; color: var(--text-mid); margin-bottom: 5px; line-height: 1.4; }
+    .card-badges { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+
+    /* ── BADGES ─────────────────────────── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 2px;
+      padding: 2px 7px; border-radius: 10px;
+      font-size: 0.67rem; font-weight: 600; line-height: 1.4;
+    }
+    .badge-open    { background: #e8f5e9; color: #2e7d32; }
+    .badge-closed  { background: #fce4ec; color: #c62828; }
+    .badge-hours   { background: #f5f5f5; color: #666; }
+    .badge-pin     { background: var(--amber); color: var(--bark); cursor: pointer; }
+    .badge-pin:hover { background: var(--gold); }
+    .badge-wc      { background: #e3f2fd; color: #1565c0; }
+    .badge-fee     { background: #fff3e0; color: #e65100; }
+    .badge-free    { background: #e8f5e9; color: #2e7d32; }
+    .badge-baby    { background: #fce4ec; color: #880e4f; }
+    .badge-stars   { background: #fff8e1; color: #8B6914; }
+    .badge-suggest { background: #f3e5f5; color: #6a1b9a; }
+
+    /* ── CODED CARD HIGHLIGHT ────────────── */
+    .result-card.has-code {
+      border-left: 3.5px solid var(--gold);
+      background: linear-gradient(to right, #fffdf0 0%, white 60%);
+    }
+    .result-card.has-code.selected { background: linear-gradient(to right, #f5faf0 0%, #f1faf1 60%); }
+
+    /* ── SETTINGS BUTTON ─────────────────── */
+    #settings-btn {
+      margin-left: auto; background: none; border: none;
+      color: rgba(255,255,255,0.72); font-size: 1.1rem;
+      cursor: pointer; padding: 5px 7px; border-radius: 7px;
+      transition: all 0.18s; line-height: 1; flex-shrink: 0;
+    }
+    #settings-btn:hover { color: white; background: rgba(255,255,255,0.18); }
+
+    /* ── NAV PICKER ──────────────────────── */
+    .nav-btns { display: flex; flex-direction: column; gap: 7px; }
+    .nav-btn { justify-content: flex-start; gap: 8px; }
+
+    /* ── LOAD MORE ──────────────────────── */
+    #load-more-area {
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      text-align: center;
+      display: none;
+    }
+
+    /* ── DETAIL PANEL ───────────────────── */
+    #detail-panel {
+      position: absolute; inset: 0;
+      background: var(--cream);
+      z-index: 600;
+      display: flex; flex-direction: column;
+      transform: translateX(-105%);
+      transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+    }
+    #detail-panel.open { transform: translateX(0); }
+
+    #detail-header {
+      background: var(--forest); color: white;
+      padding: 11px 14px;
+      display: flex; align-items: center; gap: 10px;
+      flex-shrink: 0;
+    }
+    #detail-back {
+      background: none; border: none; color: white;
+      font-size: 1.15rem; cursor: pointer; padding: 3px 7px;
+      border-radius: 6px; transition: background 0.18s; line-height: 1;
+    }
+    #detail-back:hover { background: rgba(255,255,255,0.2); }
+    #detail-title { font-size: 0.97rem; font-weight: 700; line-height: 1.3; }
+    #detail-sub   { font-size: 0.72rem; opacity: 0.75; margin-top: 1px; }
+
+    #detail-body { flex: 1; overflow-y: auto; padding: 12px; }
+    #detail-body::-webkit-scrollbar { width: 4px; }
+    #detail-body::-webkit-scrollbar-thumb { background: var(--driftwood); border-radius: 2px; }
+
+    .detail-section {
+      background: white; border: 1px solid var(--border);
+      border-radius: 11px; padding: 13px 14px; margin-bottom: 10px;
+    }
+    .detail-section h3 {
+      font-size: 0.71rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.09em; color: var(--text-light); margin-bottom: 9px;
+    }
+    .info-row {
+      display: flex; align-items: flex-start; gap: 8px;
+      font-size: 0.81rem; color: var(--text-mid); margin-bottom: 5px;
+    }
+    .info-row:last-child { margin-bottom: 0; }
+    .info-row .ico { flex-shrink: 0; width: 18px; text-align: center; }
+    .info-row a { color: var(--meadow); text-decoration: none; }
+    .info-row a:hover { text-decoration: underline; }
+
+    .tags-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
+
+    /* PIN */
+    .pin-box {
+      background: var(--parchment); border: 1.5px dashed var(--driftwood);
+      border-radius: 9px; padding: 10px 14px; margin-bottom: 9px; text-align: center;
+    }
+    .pin-value {
+      font-size: 2rem; font-weight: 800; letter-spacing: 0.18em;
+      color: var(--bark); font-family: 'Courier New', monospace; line-height: 1.2;
+    }
+    .pin-label { font-size: 0.67rem; color: var(--text-light); margin-top: 3px; }
+    .pin-input-row { display: flex; gap: 6px; }
+    #pin-input {
+      flex: 1; padding: 7px 12px;
+      border: 1.5px solid var(--driftwood); border-radius: 20px;
+      font-size: 0.88rem; font-family: 'Courier New', monospace;
+      letter-spacing: 0.12em; outline: none; text-align: center;
+    }
+    #pin-input:focus { border-color: var(--meadow); }
+    .pin-suggestions { font-size: 0.7rem; color: var(--text-light); margin-top: 6px; }
+
+    /* Stars */
+    .star-row { display: flex; gap: 5px; margin-bottom: 5px; }
+    .star {
+      font-size: 1.5rem; cursor: pointer;
+      transition: transform 0.1s; color: #ddd; line-height: 1;
+      user-select: none;
+    }
+    .star.lit { color: var(--gold); }
+    .star:hover { transform: scale(1.2); }
+    .rating-note { font-size: 0.73rem; color: var(--text-light); }
+
+    /* Directions */
+    #dir-btn { margin-bottom: 7px; }
+    #osm-btn { margin-top: 0; }
+
+    /* ── SUGGEST FORM (inline modal) ────── */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.52);
+      z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      background: white; border-radius: 14px; padding: 20px 22px;
+      max-width: 400px; width: 100%;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.28);
+      max-height: 90dvh; overflow-y: auto;
+    }
+    .modal h2 { font-size: 1rem; color: var(--forest); margin-bottom: 4px; }
+    .modal .modal-sub { font-size: 0.75rem; color: var(--text-light); margin-bottom: 14px; }
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 0.73rem; font-weight: 700; color: var(--text-mid); margin-bottom: 4px; }
+    .form-group input,
+    .form-group textarea,
+    .form-group select {
+      width: 100%; padding: 8px 12px;
+      border: 1.5px solid var(--driftwood); border-radius: 8px;
+      font-size: 0.84rem; outline: none; font-family: inherit;
+    }
+    .form-group input:focus,
+    .form-group textarea:focus { border-color: var(--meadow); }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+
+    /* ── MAP ────────────────────────────── */
+    #map { flex: 1; z-index: 100; }
+
+    /* Leaflet marker overrides */
+    .nc-marker {
+      background: var(--forest); border: 2.5px solid white;
+      border-radius: 50%; color: white;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.32);
+    }
+    .nc-marker.sel {
+      background: var(--gold); color: var(--bark);
+      border-color: var(--bark);
+    }
+    .map-popup { font-family: inherit; font-size: 0.8rem; min-width: 140px; }
+    .map-popup strong { color: var(--forest); display: block; margin-bottom: 2px; }
+    .map-popup .mp-sub { color: var(--text-mid); font-size: 0.73rem; }
+
+    .leaflet-popup-content-wrapper { border-radius: 9px !important; border: 1px solid var(--border); }
+
+    /* ── FAB ────────────────────────────── */
+    #fab {
+      position: fixed; bottom: 22px; right: 22px;
+      width: 50px; height: 50px; border-radius: 50%;
+      background: var(--meadow); color: white; border: none;
+      font-size: 1.4rem; cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.26);
+      z-index: 800; transition: all 0.18s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #fab:hover { background: var(--forest); transform: scale(1.06); }
+    #fab title { display: none; }
+
+    /* ── TOAST ──────────────────────────── */
+    #toast {
+      position: fixed; bottom: 82px; left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      background: var(--forest); color: white;
+      padding: 8px 18px; border-radius: 20px;
+      font-size: 0.81rem; z-index: 3000; opacity: 0;
+      transition: all 0.28s; pointer-events: none;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ── RESPONSIVE ─────────────────────── */
+    @media (max-width: 640px) {
+      #app-body { flex-direction: column; }
+      #sidebar { width: 100%; height: 46dvh; border-right: none; border-top: 2px solid var(--border); order: 2; }
+      #map { order: 1; }
+      #detail-panel { width: 100%; }
+      #fab { bottom: 50dvh; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══ HEADER ═══════════════════════════════════════════════════════════ -->
+<header id="app-header">
+  <div class="logo">🌿</div>
+  <div class="app-title">
+    <h1>Nature's Call</h1>
+    <p>When the trail calls… we answer 🚻</p>
+  </div>
+  <button id="settings-btn" title="Settings">⚙️</button>
+</header>
+
+<!-- ═══ BODY ══════════════════════════════════════════════════════════════ -->
+<div id="app-body">
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+
+    <!-- SEARCH PANEL -->
+    <div id="search-panel">
+      <div class="search-row">
+        <input type="text" id="address-input" placeholder="Search by address or place…" autocomplete="off">
+        <button class="btn btn-primary" id="search-btn">🔍</button>
+        <button class="btn btn-gps" id="gps-btn" title="Use my location">🎯</button>
+      </div>
+      <div class="filter-row">
+        <label for="radius-select">Radius:</label>
+        <select id="radius-select">
+          <option value="804">½ mi</option>
+          <option value="1609" selected>1 mi</option>
+          <option value="3218">2 mi</option>
+          <option value="8047">5 mi</option>
+        </select>
+        <label id="open-filter">
+          <input type="checkbox" id="open-only"> Open now
+        </label>
+        <label id="open-filter">
+          <input type="checkbox" id="code-first" checked> 🔑 Codes first
+        </label>
+        <span id="results-count"></span>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="results-list">
+      <div class="state-box">
+        <span class="state-emoji">🌲</span>
+        <div class="state-title">Ready when nature calls</div>
+        <div class="state-sub">Tap 🎯 to find restrooms near you,<br>or search by address above.</div>
+      </div>
+    </div>
+
+    <!-- LOAD MORE -->
+    <div id="load-more-area">
+      <button class="btn btn-ghost" id="load-more-btn">Show more spots 🍃</button>
+    </div>
+
+    <!-- DETAIL PANEL (overlays sidebar) -->
+    <div id="detail-panel">
+      <div id="detail-header">
+        <button id="detail-back">←</button>
+        <div>
+          <div id="detail-title">Location</div>
+          <div id="detail-sub">Type</div>
+        </div>
+      </div>
+      <div id="detail-body"></div>
+    </div>
+
+  </div><!-- /sidebar -->
+
+  <!-- MAP -->
+  <div id="map"></div>
+
+</div><!-- /app-body -->
+
+<!-- FAB: suggest a new spot -->
+<button id="fab" title="Suggest a missing restroom">＋</button>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- ═══ SCRIPTS ═══════════════════════════════════════════════════════════ -->
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
+<script>
+if (typeof L === 'undefined') {
+  document.body.innerHTML = '<div style="font-family:sans-serif;padding:40px;text-align:center"><h2>⚠️ Could not load map library</h2><p>Please check your internet connection and reload the page.</p><button onclick="location.reload()" style="padding:10px 20px;margin-top:12px;cursor:pointer">Reload</button></div>';
+  throw new Error('Leaflet failed to load');
+}
+
+'use strict';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONFIG
+// ─────────────────────────────────────────────────────────────────────────────
+const CFG = {
+  overpass:    'https://overpass-api.de/api/interpreter',
+  nominatim:   'https://nominatim.openstreetmap.org',
+  storageKey:  'natures-call-v1',
+  pageSize:    10,
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TYPE DEFINITIONS
+// ─────────────────────────────────────────────────────────────────────────────
+const TYPES = {
+  toilets:          { label: 'Public Toilet',     icon: '🚻', priority: 1 },
+  restaurant:       { label: 'Restaurant',         icon: '🍽️', priority: 2 },
+  cafe:             { label: 'Café',               icon: '☕', priority: 2 },
+  fast_food:        { label: 'Fast Food',          icon: '🍔', priority: 3 },
+  pub:              { label: 'Pub',                icon: '🍺', priority: 3 },
+  bar:              { label: 'Bar',                icon: '🍸', priority: 3 },
+  hotel:            { label: 'Hotel',              icon: '🏨', priority: 2 },
+  motel:            { label: 'Motel',              icon: '🏨', priority: 3 },
+  fuel:             { label: 'Gas Station',        icon: '⛽', priority: 3 },
+  library:          { label: 'Library',            icon: '📚', priority: 2 },
+  cinema:           { label: 'Cinema',             icon: '🎬', priority: 2 },
+  theatre:          { label: 'Theatre',            icon: '🎭', priority: 2 },
+  hospital:         { label: 'Hospital',           icon: '🏥', priority: 1 },
+  pharmacy:         { label: 'Pharmacy',           icon: '💊', priority: 2 },
+  supermarket:      { label: 'Supermarket',        icon: '🛒', priority: 2 },
+  department_store: { label: 'Department Store',   icon: '🏬', priority: 3 },
+  sports_centre:    { label: 'Sports Center',      icon: '🏋️', priority: 2 },
+  community_centre: { label: 'Community Center',   icon: '🏫', priority: 2 },
+  museum:           { label: 'Museum',             icon: '🏛️', priority: 2 },
+  station:          { label: 'Transit Station',    icon: '🚉', priority: 2 },
+  park:             { label: 'Park',               icon: '🌳', priority: 2 },
+  swimming_pool:    { label: 'Pool',               icon: '🏊', priority: 2 },
+};
+
+function getTypeInfo(tags) {
+  if (tags.amenity && TYPES[tags.amenity])   return TYPES[tags.amenity];
+  if (tags.tourism === 'hotel')              return TYPES.hotel;
+  if (tags.shop === 'supermarket')           return TYPES.supermarket;
+  if (tags.railway === 'station' || tags.public_transport === 'station') return TYPES.station;
+  if (tags.leisure === 'sports_centre')      return TYPES.sports_centre;
+  if (tags.leisure === 'swimming_pool')      return TYPES.swimming_pool;
+  return { label: tags.amenity || tags.shop || tags.tourism || tags.leisure || 'Facility', icon: '🏢', priority: 4 };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DATA SERVICE  (localStorage — swap _backend* methods for real API later)
+// ─────────────────────────────────────────────────────────────────────────────
+const DS = {
+  _d: null,
+  _load() {
+    if (this._d) return;
+    try { this._d = JSON.parse(localStorage.getItem(CFG.storageKey) || '{}'); } catch { this._d = {}; }
+    this._d.pins      = this._d.pins      || {};
+    this._d.ratings   = this._d.ratings   || {};
+    this._d.suggested = this._d.suggested || [];
+  },
+  _save() { localStorage.setItem(CFG.storageKey, JSON.stringify(this._d)); },
+
+  // ── PINS ─────────────────────────────────────────────────────────────────
+  getPin(id) { this._load(); return this._d.pins[id] || null; },
+  setPin(id, code) {
+    this._load();
+    const p = this._d.pins[id];
+    if (p) {
+      if (p.code === code) return;
+      p.suggested = p.suggested || [];
+      if (!p.suggested.includes(code)) p.suggested.push(code);
+    } else {
+      this._d.pins[id] = { code, suggested: [], ts: Date.now() };
+    }
+    this._save();
+  },
+  confirmPin(id, code) {
+    this._load();
+    this._d.pins[id] = { code, suggested: [], ts: Date.now() };
+    this._save();
+  },
+
+  // ── RATINGS ──────────────────────────────────────────────────────────────
+  getRating(id) { this._load(); return this._d.ratings[id] || null; },
+  rate(id, stars) {
+    this._load();
+    const r = this._d.ratings[id];
+    if (r) {
+      const total = r.avg * r.count - (r.mine || 0) + stars;
+      const count = r.mine ? r.count : r.count + 1;
+      r.avg = total / count; r.count = count; r.mine = stars;
+    } else {
+      this._d.ratings[id] = { avg: stars, count: 1, mine: stars };
+    }
+    this._save();
+    return this._d.ratings[id];
+  },
+
+  // ── SUGGESTED SPOTS ───────────────────────────────────────────────────────
+  getSuggested() { this._load(); return this._d.suggested; },
+  addSuggested(obj) {
+    this._load();
+    this._d.suggested.push({ ...obj, id: `usr-${Date.now()}`, ts: Date.now() });
+    this._save();
+  },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// COMMUNITY SEED DATA — pre-loaded PIN codes contributed by the community
+// Format: { name, address, type, code, note?, lat, lon }
+// lat/lon are city-center approximations — precise enough for any 1-5 mi search
+// Asterisk (*) in codes means press * key after the digits on the keypad.
+// ─────────────────────────────────────────────────────────────────────────────
+const SEED_SPOTS = [
+  // ── California · Hayward ──────────────────────────────────────────────────
+  { name: "Peet's Coffee",         address: "Hayward, CA",                      type: "cafe",      code: "0808*",             lat: 37.6688,  lon: -122.0808 },
+  { name: "Philz Coffee",          address: "Castro Valley, CA",                type: "cafe",      code: "321",               lat: 37.6941,  lon: -122.0838 },
+  { name: "Starbucks Foothill",    address: "Foothill Blvd, Hayward, CA",       type: "cafe",      code: "2323",              lat: 37.6694,  lon: -122.0815 },
+  // ── California · Redwood City ─────────────────────────────────────────────
+  { name: "Peet's Coffee",         address: "2600 Broadway, Redwood City, CA",  type: "cafe",      code: "2025*",             lat: 37.4870,  lon: -122.2294 },
+  // ── California · Sonora ───────────────────────────────────────────────────
+  { name: "Panda Express",         address: "Sonora, CA",                       type: "fast_food", code: "2365",              lat: 37.9835,  lon: -120.3827 },
+  // ── California · San Diego ────────────────────────────────────────────────
+  { name: "Better Buzz Coffee",    address: "San Diego, CA",                    type: "cafe",      code: "6537",              lat: 32.7157,  lon: -117.1611 },
+  // ── California · San Jose ─────────────────────────────────────────────────
+  { name: "Voltaire Coffee",       address: "San Jose, CA",                     type: "cafe",      code: "8080",              lat: 37.3382,  lon: -121.8863 },
+  // ── Washington · Seattle ──────────────────────────────────────────────────
+  { name: "Fonte Coffee",          address: "1st Ave, Seattle, WA",             type: "cafe",      code: "1321",              lat: 47.6057,  lon: -122.3425 },
+  // ── Hawaii ────────────────────────────────────────────────────────────────
+  { name: "Izakaya Genie",         address: "Honolulu, HI",                     type: "restaurant",code: "M:95274 / W:47816",  lat: 21.3069,  lon: -157.8583,
+    note: "Two codes — Men's: 95274 · Women's: 47816" },
+  { name: "Akami Coffee",          address: "Honolulu, HI",                     type: "cafe",      code: "5033",              lat: 21.3071,  lon: -157.8590 },
+  // ── Canada · Vancouver, BC ────────────────────────────────────────────────
+  { name: "Deville Coffee",        address: "Cordova & Seymour, Vancouver, BC", type: "cafe",      code: "4697",              lat: 49.2843,  lon: -123.1116 },
+  // ── France · Paris ────────────────────────────────────────────────────────
+  { name: "Starbucks",             address: "Rue des Petits Carreaux, Paris",   type: "cafe",      code: "1267",              lat: 48.8663,  lon:   2.3491  },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OVERPASS SERVICE
+// ─────────────────────────────────────────────────────────────────────────────
+const Overpass = {
+  buildQuery(lat, lon, r) {
+    const a = `(around:${r},${lat},${lon})`;
+    return `[out:json][timeout:30];(
+node["amenity"="toilets"]${a};
+way["amenity"="toilets"]${a};
+node["amenity"="restaurant"]${a};
+node["amenity"="cafe"]${a};
+node["amenity"="fast_food"]${a};
+node["amenity"="pub"]${a};
+node["amenity"="bar"]${a};
+node["tourism"="hotel"]${a};
+node["amenity"="hotel"]${a};
+node["amenity"="motel"]${a};
+node["amenity"="fuel"]${a};
+node["amenity"="library"]${a};
+node["amenity"="cinema"]${a};
+node["amenity"="theatre"]${a};
+node["amenity"="hospital"]${a};
+node["amenity"="pharmacy"]${a};
+node["shop"="supermarket"]${a};
+node["amenity"="community_centre"]${a};
+node["amenity"="museum"]${a};
+node["railway"="station"]${a};
+node["public_transport"="station"]${a};
+node["leisure"="sports_centre"]${a};
+node["leisure"="swimming_pool"]["access"!="private"]${a};
+);out body center;`;
+  },
+
+  async fetch(lat, lon, radius) {
+    const res = await fetch(CFG.overpass, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(this.buildQuery(lat, lon, radius)),
+    });
+    if (!res.ok) throw new Error('Overpass error ' + res.status);
+    const json = await res.json();
+    return this.parse(json.elements, lat, lon);
+  },
+
+  parse(els, uLat, uLon) {
+    const seen = new Set();
+    return els.map(el => {
+      const lat = el.lat ?? el.center?.lat;
+      const lon = el.lon ?? el.center?.lon;
+      if (!lat || !lon) return null;
+      const id = `${el.type}-${el.id}`;
+      if (seen.has(id)) return null;
+      seen.add(id);
+      const t = el.tags || {};
+      return {
+        id, lat, lon,
+        name: t.name || t.operator || null,
+        typeInfo: getTypeInfo(t),
+        address: buildAddress(t),
+        hours: t.opening_hours || null,
+        phone: t.phone || t['contact:phone'] || null,
+        website: t.website || t['contact:website'] || null,
+        wheelchair: t.wheelchair || null,
+        fee: t.fee || null,
+        babyChange: !!(t.changing_table || t['changing_table:location']),
+        unisex: t.unisex === 'yes',
+        female: t.female === 'yes',
+        male: t.male === 'yes',
+        supervised: t.supervised === 'yes',
+        dist: haversine(uLat, uLon, lat, lon),
+        isSuggested: false,
+      };
+    }).filter(Boolean).sort((a, b) => a.dist - b.dist);
+  },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GEOCODING (Nominatim)
+// ─────────────────────────────────────────────────────────────────────────────
+const Geo = {
+  async geocode(q) {
+    const r = await fetch(`${CFG.nominatim}/search?q=${encodeURIComponent(q)}&format=json&limit=1`, {
+      headers: { 'Accept-Language': 'en' },
+    });
+    const j = await r.json();
+    if (!j.length) throw new Error('Not found');
+    return { lat: +j[0].lat, lon: +j[0].lon };
+  },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371000, dL = (lat2-lat1)*Math.PI/180, dO = (lon2-lon1)*Math.PI/180;
+  const a = Math.sin(dL/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dO/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function buildAddress(t) {
+  const p = [];
+  if (t['addr:housenumber'] && t['addr:street']) p.push(`${t['addr:housenumber']} ${t['addr:street']}`);
+  else if (t['addr:street']) p.push(t['addr:street']);
+  if (t['addr:city'])     p.push(t['addr:city']);
+  if (t['addr:postcode']) p.push(t['addr:postcode']);
+  return p.join(', ') || null;
+}
+
+function fmtDist(m) {
+  if (m < 100)  return `${Math.round(m)} m`;
+  if (m < 1000) return `${Math.round(m/10)*10} m`;
+  return `${(m/1609.34).toFixed(1)} mi`;
+}
+
+// Enhanced hours parser — returns { open: bool|null, label: string, is24?: bool }
+function getHoursDetail(hours) {
+  if (!hours) return { open: null, label: 'Hours unknown' };
+  if (hours === '24/7') return { open: true, label: 'Open 24/7', is24: true };
+  try {
+    const now   = new Date();
+    const order = ['Mo','Tu','We','Th','Fr','Sa','Su'];
+    const today = order[now.getDay() === 0 ? 6 : now.getDay() - 1]; // Mon=0
+    const nowM  = now.getHours()*60 + now.getMinutes();
+
+    function fmt12(h, m) {
+      const p = +h >= 12 ? 'PM' : 'AM';
+      const h12 = +h > 12 ? +h-12 : (+h === 0 ? 12 : +h);
+      return `${h12}:${String(+m).padStart(2,'0')} ${p}`;
+    }
+    function inRange(d1, d2, day) {
+      if (!d1) return true;
+      const i1 = order.indexOf(d1), i2 = d2 ? order.indexOf(d2) : i1, iD = order.indexOf(day);
+      return i1 <= i2 ? iD >= i1 && iD <= i2 : iD >= i1 || iD <= i2;
+    }
+
+    let soonest = null;
+    for (const seg of hours.split(';')) {
+      const m = seg.trim().match(
+        /^(?:([A-Z][a-z])(?:-([A-Z][a-z]))?\s+)?(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/
+      );
+      if (!m) continue;
+      const [, d1, d2, H1, M1, H2, M2] = m;
+      const oM = +H1*60 + +M1, cM = +H2*60 + +M2;
+      if (!inRange(d1, d2, today)) continue;
+      if (nowM >= oM && nowM < cM)
+        return { open: true,  label: `Open · closes ${fmt12(H2, M2)}` };
+      if (nowM < oM && (!soonest || oM < soonest.oM))
+        soonest = { oM, label: fmt12(H1, M1) };
+    }
+    if (soonest) return { open: false, label: `Opens today ${soonest.label}` };
+    return { open: false, label: 'Closed today' };
+  } catch {
+    const short = hours.length > 28 ? hours.slice(0,28)+'…' : hours;
+    return { open: null, label: short, raw: true };
+  }
+}
+
+// Kept for filter compatibility
+function isOpenNow(hours) {
+  if (!hours) return null;
+  return getHoursDetail(hours).open;
+}
+
+function _osmHoursBadge(hours) {
+  const d = getHoursDetail(hours);
+  if (d.is24)          return `<span class="badge badge-open">Open 24/7</span>`;
+  if (d.open === true) return `<span class="badge badge-open">${escH(d.label)}</span>`;
+  if (d.open === false)return `<span class="badge badge-closed">${escH(d.label)}</span>`;
+  return `<span class="badge badge-hours" title="${hours ? escH(hours) : ''}">${d.raw ? '⏰ ' : ''}${escH(d.label)}</span>`;
+}
+
+function starHtml(avg, id) {
+  return [1,2,3,4,5].map(n =>
+    `<span class="star${avg && n <= Math.round(avg) ? ' lit' : ''}"
+      data-n="${n}" data-id="${escH(id)}">★</span>`
+  ).join('');
+}
+
+function escH(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function toast(msg, ms=2600) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GOOGLE PLACES SERVICE (optional — only runs when API key is configured)
+// To enable: open ⚙️ Settings and paste your Google Places API key.
+// Required APIs: Places API (new) or Places API (legacy).
+// ─────────────────────────────────────────────────────────────────────────────
+const GooglePlaces = {
+  KEY_STORAGE: 'natures-call-gplaces-key',
+  CACHE_KEY:   'natures-call-hours-cache',
+
+  getKey()    { return localStorage.getItem(this.KEY_STORAGE) || ''; },
+  setKey(k)   { k ? localStorage.setItem(this.KEY_STORAGE, k.trim())
+                   : localStorage.removeItem(this.KEY_STORAGE); },
+  getCache()  { try { return JSON.parse(localStorage.getItem(this.CACHE_KEY)||'{}'); } catch { return {}; } },
+  saveCache(c){ localStorage.setItem(this.CACHE_KEY, JSON.stringify(c)); },
+
+  // Enrich hours for places that have no OSM hours data.
+  // Results are cached in localStorage so each place is only fetched once.
+  async enrichHours(places) {
+    const key = this.getKey();
+    if (!key) return;
+    const cache = this.getCache();
+    const missing = places.filter(p => !p.hours && p.name);
+    if (!missing.length) return;
+
+    await Promise.allSettled(missing.map(async place => {
+      if (cache[place.id]) { place.hours = cache[place.id]; return; }
+      try {
+        // Text search to find the place
+        const q = encodeURIComponent(`${place.name} ${place.address || ''}`);
+        const url = `https://maps.googleapis.com/maps/api/place/findplacefromtext/json`
+          + `?input=${q}&inputtype=textquery`
+          + `&fields=place_id,opening_hours`
+          + `&locationbias=point:${place.lat},${place.lon}`
+          + `&key=${key}`;
+        const res  = await fetch(url);
+        const json = await res.json();
+        const cand = json.candidates?.[0];
+        if (!cand) return;
+
+        // If opening_hours not returned by findplace, fetch details
+        let oh = cand.opening_hours;
+        if (!oh && cand.place_id) {
+          const d = await fetch(
+            `https://maps.googleapis.com/maps/api/place/details/json`
+            + `?place_id=${cand.place_id}&fields=opening_hours&key=${key}`
+          ).then(r => r.json());
+          oh = d.result?.opening_hours;
+        }
+        if (oh?.weekday_text?.length) {
+          // Store as human-readable string; prefix "google:" so we know the source
+          place.hours = 'google:' + oh.weekday_text.join(' | ');
+          place.isOpenGoogle = oh.open_now ?? null;
+          cache[place.id] = place.hours;
+        }
+      } catch {}
+    }));
+    this.saveCache(cache);
+  },
+};
+
+// Single unified hoursBadge — handles both OSM and Google-sourced hours
+function hoursBadge(hours, isOpenGoogle) {
+  if (!hours) return _osmHoursBadge(hours);
+  if (hours.startsWith('google:')) {
+    if (isOpenGoogle === true)  return `<span class="badge badge-open">Open now <span style="opacity:.6;font-size:.6rem">G</span></span>`;
+    if (isOpenGoogle === false) return `<span class="badge badge-closed">Closed <span style="opacity:.6;font-size:.6rem">G</span></span>`;
+    return `<span class="badge badge-hours">📅 Via Google Maps</span>`;
+  }
+  return _osmHoursBadge(hours);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MAP SERVICE
+// ─────────────────────────────────────────────────────────────────────────────
+const MapSvc = {
+  map: null, userM: null, circle: null, markers: {}, selId: null,
+
+  init() {
+    this.map = L.map('map', { center: [39.5,-98.35], zoom: 4, zoomControl: true });
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
+      subdomains: 'abcd',
+      maxZoom: 19,
+    }).addTo(this.map);
+  },
+
+  setUser(lat, lon, radius) {
+    if (this.userM)  { this.map.removeLayer(this.userM); }
+    if (this.circle) { this.map.removeLayer(this.circle); }
+    this.userM = L.circleMarker([lat,lon], {
+      radius:9, fillColor:'#4A8C4D', fillOpacity:1, color:'white', weight:2.5,
+    }).addTo(this.map).bindPopup('📍 You are here');
+    this.circle = L.circle([lat,lon], {
+      radius, color:'#4A8C4D', fillColor:'#4A8C4D',
+      fillOpacity:0.06, weight:1.5, dashArray:'6,5',
+    }).addTo(this.map);
+    this.map.setView([lat,lon], 15);
+  },
+
+  clearMarkers() {
+    Object.values(this.markers).forEach(m => this.map.removeLayer(m));
+    this.markers = {}; this.selId = null;
+  },
+
+  _icon(place, selected=false) {
+    return L.divIcon({
+      className: '',
+      html: `<div class="nc-marker${selected?' sel':''}" style="width:${selected?34:28}px;height:${selected?34:28}px;font-size:${selected?15:12}px">${place.typeInfo.icon}</div>`,
+      iconSize: selected?[34,34]:[28,28],
+      iconAnchor: selected?[17,17]:[14,14],
+      popupAnchor: [0,-18],
+    });
+  },
+
+  addMarkers(places) {
+    places.forEach(place => {
+      const pin = DS.getPin(place.id);
+      const m = L.marker([place.lat,place.lon], { icon: this._icon(place) })
+        .addTo(this.map)
+        .bindPopup(`<div class="map-popup">
+          <strong>${place.typeInfo.icon} ${escH(place.name || place.typeInfo.label)}</strong>
+          <div class="mp-sub">${escH(place.typeInfo.label)} · ${fmtDist(place.dist)}</div>
+          ${pin ? `<div class="mp-sub" style="margin-top:3px">🔑 ${escH(pin.code)}</div>` : ''}
+        </div>`);
+      m.on('click', () => App.selectPlace(place.id, false));
+      this.markers[place.id] = m;
+    });
+  },
+
+  select(id, places) {
+    // Deselect old
+    if (this.selId && this.markers[this.selId]) {
+      const old = places.find(p => p.id === this.selId);
+      if (old) this.markers[this.selId].setIcon(this._icon(old, false));
+    }
+    this.selId = id;
+    const m = this.markers[id];
+    const place = places.find(p => p.id === id);
+    if (m && place) {
+      m.setIcon(this._icon(place, true));
+      this.map.panTo([place.lat, place.lon]);
+      m.openPopup();
+    }
+  },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UI RENDERER
+// ─────────────────────────────────────────────────────────────────────────────
+const UI = {
+  showLoading() {
+    document.getElementById('results-list').innerHTML = `
+      <div class="state-box">
+        <div class="spinner"></div>
+        <div class="state-title">Scouting the territory…</div>
+        <div class="state-sub">Sniffing out restrooms nearby 🌿</div>
+      </div>`;
+    document.getElementById('load-more-area').style.display = 'none';
+    document.getElementById('results-count').textContent = '';
+  },
+
+  showEmpty() {
+    document.getElementById('results-list').innerHTML = `
+      <div class="state-box">
+        <span class="state-emoji">🏜️</span>
+        <div class="state-title">Nothing found nearby</div>
+        <div class="state-sub">Try widening your search radius or searching a different area.</div>
+      </div>`;
+    document.getElementById('load-more-area').style.display = 'none';
+    document.getElementById('results-count').textContent = '';
+  },
+
+  showError(msg) {
+    document.getElementById('results-list').innerHTML = `
+      <div class="state-box">
+        <span class="state-emoji">⚠️</span>
+        <div class="state-title">Something went sideways</div>
+        <div class="state-sub">${escH(msg)}</div>
+      </div>`;
+    document.getElementById('load-more-area').style.display = 'none';
+  },
+
+  renderResults(visible, total) {
+    const list = document.getElementById('results-list');
+    list.innerHTML = '';
+    visible.forEach(p => list.appendChild(this.makeCard(p)));
+    document.getElementById('results-count').textContent = `${total} spot${total!==1?'s':''} found`;
+    const lma = document.getElementById('load-more-area');
+    lma.style.display = App.state.shown < App.state.all.length ? 'block' : 'none';
+  },
+
+  appendCards(places) {
+    const list = document.getElementById('results-list');
+    places.forEach(p => list.appendChild(this.makeCard(p)));
+    const lma = document.getElementById('load-more-area');
+    lma.style.display = App.state.shown < App.state.all.length ? 'block' : 'none';
+  },
+
+  makeCard(place) {
+    const pin    = DS.getPin(place.id);
+    const rating = DS.getRating(place.id);
+    const div = document.createElement('div');
+    const hasCode = !!DS.getPin(place.id);
+    div.className = 'result-card'
+      + (place.isSuggested ? ' suggested' : '')
+      + (hasCode ? ' has-code' : '');
+    div.dataset.id = place.id;
+
+    const wcB    = place.wheelchair === 'yes'  ? `<span class="badge badge-wc">♿</span>` : '';
+    const feeB   = place.fee === 'yes'         ? `<span class="badge badge-fee">💰 Fee</span>`
+                 : place.fee === 'no'          ? `<span class="badge badge-free">Free</span>` : '';
+    const babyB  = place.babyChange            ? `<span class="badge badge-baby">👶</span>` : '';
+    const pinB   = pin                         ? `<span class="badge badge-pin" title="Code: ${escH(pin.code)}">🔑 ${escH(pin.code)}</span>` : '';
+    const ratingB= rating                      ? `<span class="badge badge-stars">${'★'.repeat(Math.round(rating.avg))}${'☆'.repeat(5-Math.round(rating.avg))} (${rating.count})</span>` : '';
+    const sugB   = place.isSeed               ? `<span class="badge badge-suggest">🌱 Community code</span>`
+                 : place.isSuggested         ? `<span class="badge badge-suggest">📝 Community</span>` : '';
+
+    div.innerHTML = `
+      <div class="card-top">
+        <span class="type-icon">${place.typeInfo.icon}</span>
+        <div style="flex:1;min-width:0">
+          <div class="card-name">${escH(place.name || place.typeInfo.label)}</div>
+          ${place.name ? `<div class="card-type-label">${escH(place.typeInfo.label)}</div>` : ''}
+        </div>
+        <span class="dist-badge">${fmtDist(place.dist)}</span>
+      </div>
+      ${place.address ? `<div class="card-address">📍 ${escH(place.address)}</div>` : ''}
+      <div class="card-badges">
+        ${hoursBadge(place.hours, place.isOpenGoogle)}
+        ${pinB}${wcB}${feeB}${babyB}${ratingB}${sugB}
+      </div>`;
+
+    div.addEventListener('click', () => App.selectPlace(place.id, true));
+    return div;
+  },
+
+  refreshCard(place) {
+    const old = document.querySelector(`.result-card[data-id="${escH(place.id)}"]`);
+    if (!old) return;
+    const fresh = this.makeCard(place);
+    if (old.classList.contains('selected')) fresh.classList.add('selected');
+    old.replaceWith(fresh);
+  },
+
+  openDetail(place) {
+    document.getElementById('detail-title').textContent = place.name || place.typeInfo.label;
+    document.getElementById('detail-sub').textContent   = `${place.typeInfo.icon}  ${place.name ? place.typeInfo.label : ''}`;
+
+    const pin    = DS.getPin(place.id);
+    const rating = DS.getRating(place.id);
+    const safeId = escH(place.id);
+    const uLat   = App.state.uLat, uLon = App.state.uLon;
+
+    document.getElementById('detail-body').innerHTML = `
+
+      <!-- LOCATION INFO -->
+      <div class="detail-section">
+        <h3>📍 Location Info</h3>
+        ${place.address  ? `<div class="info-row"><span class="ico">📍</span><span>${escH(place.address)}</span></div>` : ''}
+        <div class="info-row"><span class="ico">📏</span><span>${fmtDist(place.dist)} away</span></div>
+        ${place.hours && !place.hours.startsWith('google:')
+          ? `<div class="info-row"><span class="ico">⏰</span><span>${escH(place.hours)}</span></div>`
+          : place.hours ? `<div class="info-row"><span class="ico">⏰</span><span>Hours via Google Maps</span></div>` : ''}
+        ${place.phone    ? `<div class="info-row"><span class="ico">📞</span><a href="tel:${escH(place.phone)}">${escH(place.phone)}</a></div>` : ''}
+        ${place.website  ? `<div class="info-row"><span class="ico">🌐</span><a href="${escH(place.website)}" target="_blank" rel="noopener">Website</a></div>` : ''}
+      </div>
+
+      <!-- FACILITIES -->
+      <div class="detail-section">
+        <h3>🚿 Facilities</h3>
+        <div class="tags-wrap" id="fac-tags">
+          ${this.facilityTags(place)}
+        </div>
+      </div>
+
+      <!-- PIN CODE -->
+      <div class="detail-section">
+        <h3>🔑 Door Code</h3>
+        ${pin
+          ? `<div class="pin-box"><div class="pin-value">${escH(pin.code)}</div><div class="pin-label">Community reported</div></div>`
+          : `<div class="pin-box" style="opacity:0.45"><div class="pin-value" style="font-size:1.1rem;color:#bbb">No code on file</div><div class="pin-label">Be the first to add one!</div></div>`}
+        <div class="pin-input-row">
+          <input type="text" id="pin-input" placeholder="Enter or update code…" maxlength="20" autocomplete="off"
+            value="${pin ? escH(pin.code) : ''}">
+          <button class="btn btn-amber btn-sm" id="pin-save-btn" data-id="${safeId}">
+            ${pin ? 'Update' : 'Add Code'}
+          </button>
+        </div>
+        ${pin && pin.suggested && pin.suggested.length
+          ? `<div class="pin-suggestions">💬 Also suggested: ${pin.suggested.map(escH).join(', ')}</div>` : ''}
+        ${place.notes
+          ? `<div class="pin-suggestions" style="margin-top:5px">ℹ️ ${escH(place.notes)}</div>` : ''}
+      </div>
+
+      <!-- CLEANLINESS -->
+      <div class="detail-section">
+        <h3>🧹 Cleanliness Rating</h3>
+        <div class="star-row" id="star-row">
+          ${starHtml(rating?.avg, place.id)}
+        </div>
+        <div class="rating-note" id="rating-note">
+          ${rating
+            ? `${rating.avg.toFixed(1)} / 5 · ${rating.count} rating${rating.count!==1?'s':''}`
+            : 'No ratings yet — be the first!'}
+        </div>
+      </div>
+
+      <!-- DIRECTIONS -->
+      <div class="detail-section">
+        <h3>🗺️ Get Directions</h3>
+        <div class="nav-btns">
+          <button class="btn btn-primary nav-btn"
+            data-nav="google" data-lat="${place.lat}" data-lon="${place.lon}"
+            data-name="${escH(place.name||place.typeInfo.label)}">
+            <span>🌐</span> Google Maps
+          </button>
+          <button class="btn btn-ghost nav-btn"
+            data-nav="apple" data-lat="${place.lat}" data-lon="${place.lon}"
+            data-name="${escH(place.name||place.typeInfo.label)}">
+            <span>🍎</span> Apple Maps
+          </button>
+          <button class="btn btn-ghost nav-btn"
+            data-nav="osm" data-lat="${place.lat}" data-lon="${place.lon}"
+            data-ulat="${uLat}" data-ulon="${uLon}">
+            <span>🗺️</span> OpenStreetMap
+          </button>
+          <button class="btn btn-ghost nav-btn" style="font-size:0.72rem;opacity:0.7"
+            data-nav="osmview" data-lat="${place.lat}" data-lon="${place.lon}">
+            View on OpenStreetMap ↗
+          </button>
+        </div>
+      </div>`;
+
+    document.getElementById('detail-panel').classList.add('open');
+    this._bindDetail(place);
+  },
+
+  _bindDetail(place) {
+    // PIN save
+    document.getElementById('pin-save-btn').addEventListener('click', () => {
+      const val = document.getElementById('pin-input').value.trim();
+      if (!val) { toast('Please enter a code first 🔑'); return; }
+      DS.setPin(place.id, val);
+      toast('Code saved! Thanks for helping the community 🌿');
+      this.openDetail(place);
+      this.refreshCard(place);
+    });
+
+    // Stars
+    document.querySelectorAll('#star-row .star').forEach(star => {
+      star.addEventListener('mouseover', () => {
+        const n = +star.dataset.n;
+        document.querySelectorAll('#star-row .star').forEach((s,i) => s.classList.toggle('lit', i<n));
+      });
+      star.addEventListener('mouseout', () => {
+        const r = DS.getRating(place.id);
+        document.querySelectorAll('#star-row .star').forEach((s,i) => s.classList.toggle('lit', r && i<Math.round(r.avg)));
+      });
+      star.addEventListener('click', () => {
+        const n = +star.dataset.n;
+        const r = DS.rate(place.id, n);
+        document.querySelectorAll('#star-row .star').forEach((s,i) => s.classList.toggle('lit', i<Math.round(r.avg)));
+        document.getElementById('rating-note').textContent =
+          `${r.avg.toFixed(1)} / 5 · ${r.count} rating${r.count!==1?'s':''}`;
+        toast(`Rated ${n} star${n!==1?'s':''} — thanks! ⭐`);
+        this.refreshCard(place);
+      });
+    });
+
+    // Navigation buttons
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', e => {
+        const {nav, lat, lon, ulat, ulon, name} = e.currentTarget.dataset;
+        const dest = encodeURIComponent(name || 'Restroom');
+        if (nav === 'google') {
+          window.open(
+            `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`,
+            '_blank'
+          );
+        } else if (nav === 'apple') {
+          // maps:// works on iOS; on Android/desktop it falls back to Google Maps web
+          const apple = `maps://?daddr=${lat},${lon}&dirflg=w`;
+          const fallback = `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=w`;
+          window.open(/iPhone|iPad|iPod|Mac/.test(navigator.userAgent) ? apple : fallback, '_blank');
+        } else if (nav === 'osm') {
+          window.open(
+            `https://www.openstreetmap.org/directions?from=${ulat},${ulon}&to=${lat},${lon}&engine=fossgis_osrm_foot`,
+            '_blank'
+          );
+        } else if (nav === 'osmview') {
+          window.open(
+            `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`,
+            '_blank'
+          );
+        }
+      });
+    });
+  },
+
+  closeDetail() {
+    document.getElementById('detail-panel').classList.remove('open');
+    document.querySelectorAll('.result-card').forEach(c => c.classList.remove('selected'));
+  },
+
+  facilityTags(p) {
+    const tags = [];
+    if (p.wheelchair === 'yes')     tags.push(`<span class="badge badge-wc">♿ Wheelchair accessible</span>`);
+    if (p.wheelchair === 'limited') tags.push(`<span class="badge badge-hours">♿ Limited access</span>`);
+    if (p.fee === 'yes')            tags.push(`<span class="badge badge-fee">💰 Fee required</span>`);
+    if (p.fee === 'no')             tags.push(`<span class="badge badge-free">✅ Free to use</span>`);
+    if (p.babyChange)               tags.push(`<span class="badge badge-baby">👶 Baby changing</span>`);
+    if (p.unisex)                   tags.push(`<span class="badge badge-hours">⚧ Unisex</span>`);
+    if (p.female)                   tags.push(`<span class="badge" style="background:#fce4ec;color:#880e4f">♀ Female</span>`);
+    if (p.male)                     tags.push(`<span class="badge" style="background:#e3f2fd;color:#1565c0">♂ Male</span>`);
+    if (p.supervised)               tags.push(`<span class="badge badge-hours">👤 Supervised</span>`);
+    return tags.length ? tags.join('') : `<span style="font-size:0.78rem;color:#aaa">No facility details in database</span>`;
+  },
+
+  openSettingsModal() {
+    document.getElementById('settings-modal')?.remove();
+    const hasKey = !!GooglePlaces.getKey();
+    const div = document.createElement('div');
+    div.className = 'modal-overlay'; div.id = 'settings-modal';
+    div.innerHTML = `
+      <div class="modal">
+        <h2>⚙️ Settings</h2>
+        <p class="modal-sub">Configure optional integrations for richer data.</p>
+
+        <div class="form-group">
+          <label>Google Places API Key
+            <span style="font-weight:400;color:var(--text-light)"> — optional, for live hours</span>
+          </label>
+          <input type="text" id="gp-key" placeholder="AIza…"
+            value="${escH(GooglePlaces.getKey())}"
+            autocomplete="off" spellcheck="false">
+          <div style="font-size:0.7rem;color:var(--text-light);margin-top:4px;line-height:1.5">
+            Enables fetching live opening hours from Google Maps for places missing OSM data.
+            Requires <strong>Places API</strong> enabled in your
+            <a href="https://console.cloud.google.com" target="_blank" rel="noopener" style="color:var(--meadow)">Google Cloud Console</a>.
+            Your key is stored only in this browser.
+          </div>
+        </div>
+
+        ${hasKey ? `<div style="font-size:0.75rem;background:#e8f5e9;color:#2e7d32;padding:7px 10px;border-radius:7px;margin-bottom:8px">
+          ✅ API key configured — hours will be enriched from Google Maps</div>` : ''}
+
+        <div class="modal-actions">
+          <button class="btn btn-ghost" id="settings-cancel">Cancel</button>
+          ${hasKey ? `<button class="btn btn-ghost btn-sm" id="settings-clear" style="color:#c62828;border-color:#c62828">Remove Key</button>` : ''}
+          <button class="btn btn-primary" id="settings-save">Save</button>
+        </div>
+      </div>`;
+
+    div.querySelector('#settings-cancel').addEventListener('click', () => div.remove());
+    div.querySelector('#settings-save').addEventListener('click', () => {
+      const k = document.getElementById('gp-key').value.trim();
+      GooglePlaces.setKey(k);
+      div.remove();
+      toast(k ? 'API key saved 🌿' : 'API key cleared');
+    });
+    div.querySelector('#settings-clear')?.addEventListener('click', () => {
+      GooglePlaces.setKey('');
+      div.remove();
+      toast('API key removed');
+    });
+    div.addEventListener('click', e => { if (e.target === div) div.remove(); });
+    document.body.appendChild(div);
+  },
+
+  openSuggestModal() {
+    document.getElementById('suggest-modal')?.remove();
+    const div = document.createElement('div');
+    div.className = 'modal-overlay'; div.id = 'suggest-modal';
+    div.innerHTML = `
+      <div class="modal">
+        <h2>🚻 Suggest a Restroom</h2>
+        <p class="modal-sub">Know a spot we're missing? Add it to the community map!</p>
+        <div class="form-group">
+          <label>Name (optional)</label>
+          <input type="text" id="sg-name" placeholder="e.g. Riverside Park Bathrooms">
+        </div>
+        <div class="form-group">
+          <label>Address <span style="color:#c62828">*</span></label>
+          <input type="text" id="sg-addr" placeholder="Street address, city…">
+        </div>
+        <div class="form-group">
+          <label>Type</label>
+          <select id="sg-type">
+            <option value="toilets">Public Toilet</option>
+            <option value="restaurant">Restaurant</option>
+            <option value="cafe">Café</option>
+            <option value="hotel">Hotel</option>
+            <option value="fuel">Gas Station</option>
+            <option value="library">Library</option>
+            <option value="park">Park</option>
+            <option value="station">Transit Station</option>
+            <option value="hospital">Hospital</option>
+            <option value="supermarket">Supermarket</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Door Code (if known)</label>
+          <input type="text" id="sg-code" placeholder="e.g. 1234#">
+        </div>
+        <div class="form-group">
+          <label>Opening Hours (if known)</label>
+          <input type="text" id="sg-hours" placeholder="e.g. Mo-Fr 09:00-21:00">
+        </div>
+        <div class="form-group">
+          <label>Wheelchair Accessible?</label>
+          <select id="sg-wc">
+            <option value="">Unknown</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+            <option value="limited">Limited</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Notes (optional)</label>
+          <textarea id="sg-notes" rows="2" placeholder="Any useful details…"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" id="sg-cancel">Cancel</button>
+          <button class="btn btn-primary" id="sg-submit">Submit 🌿</button>
+        </div>
+      </div>`;
+    div.querySelector('#sg-cancel').addEventListener('click', () => div.remove());
+    div.addEventListener('click', e => { if (e.target === div) div.remove(); });
+    div.querySelector('#sg-submit').addEventListener('click', () => App.submitSuggestion());
+    document.body.appendChild(div);
+  },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// APP CONTROLLER
+// ─────────────────────────────────────────────────────────────────────────────
+const App = {
+  state: { uLat: null, uLon: null, all: [], shown: 0, selId: null },
+
+  init() {
+    MapSvc.init();
+
+    // Wire buttons
+    document.getElementById('gps-btn').addEventListener('click', () => this.searchByGPS());
+    document.getElementById('search-btn').addEventListener('click', () => this.searchByAddress());
+    document.getElementById('address-input').addEventListener('keydown', e => { if (e.key==='Enter') this.searchByAddress(); });
+    document.getElementById('radius-select').addEventListener('change', () => { if (this.state.uLat) this._search(this.state.uLat, this.state.uLon); });
+    document.getElementById('open-only').addEventListener('change', () => this._refilter());
+    document.getElementById('code-first').addEventListener('change', () => this._refilter());
+    document.getElementById('load-more-btn').addEventListener('click', () => this.loadMore());
+    document.getElementById('detail-back').addEventListener('click', () => this.closeDetail());
+    document.getElementById('fab').addEventListener('click', () => UI.openSuggestModal());
+    document.getElementById('settings-btn').addEventListener('click', () => UI.openSettingsModal());
+
+    // Apply community seed data on first run
+    this._initSeedData();
+
+    // Auto-locate silently on load
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        p => this._search(p.coords.latitude, p.coords.longitude),
+        () => {} // silent fail; user can tap GPS
+      );
+    }
+  },
+
+  // Populate localStorage with community seed spots on first load.
+  // Seeds get stable IDs so re-running never creates duplicates.
+  // When a backend is added, swap this with an API fetch instead.
+  _initSeedData() {
+    DS._load();
+    // Bump SEED_VER whenever seed locations change — forces a refresh of stale entries
+    const SEED_VER = 2;
+    SEED_SPOTS.forEach((spot, i) => {
+      const id = `seed-${i}`;
+      // Replace if missing OR if stored at an older version
+      const existing = DS._d.suggested.find(s => s.id === id);
+      if (existing && (existing.seedVer || 1) >= SEED_VER) return;
+      // Remove stale entry before re-inserting
+      if (existing) DS._d.suggested = DS._d.suggested.filter(s => s.id !== id);
+      DS._d.suggested.push({
+        id,
+        name:     spot.name,
+        address:  spot.address,
+        type:     spot.type,
+        hours:    null,
+        wc:       null,
+        notes:    spot.note || null,
+        lat:      spot.lat,
+        lon:      spot.lon,
+        ts:       0,           // epoch 0 marks as seed, not user-submitted
+        isSeed:   true,
+        seedVer:  SEED_VER,
+      });
+      // Only write pin if the user hasn't already set one for this id
+      if (!DS._d.pins[id]) {
+        DS._d.pins[id] = { code: spot.code, suggested: [], ts: 0, isSeed: true };
+      }
+    });
+    DS._save();
+  },
+
+  searchByGPS() {
+    if (!navigator.geolocation) { toast('Geolocation not supported'); return; }
+    UI.showLoading();
+    navigator.geolocation.getCurrentPosition(
+      p => this._search(p.coords.latitude, p.coords.longitude),
+      () => UI.showError('Could not get your location. Try searching by address.'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  },
+
+  async searchByAddress() {
+    const q = document.getElementById('address-input').value.trim();
+    if (!q) return;
+    UI.showLoading();
+    try {
+      const { lat, lon } = await Geo.geocode(q);
+      this._search(lat, lon);
+    } catch {
+      UI.showError('Address not found. Try a more specific search.');
+    }
+  },
+
+  async _search(lat, lon) {
+    this.state.uLat = lat; this.state.uLon = lon;
+    this.state.all = []; this.state.shown = 0; this.state.selId = null;
+    const radius = +document.getElementById('radius-select').value;
+    UI.showLoading();
+    UI.closeDetail();
+    MapSvc.setUser(lat, lon, radius);
+    MapSvc.clearMarkers();
+
+    try {
+      let results = await Overpass.fetch(lat, lon, radius);
+
+      // Merge community suggestions
+      const sugg = DS.getSuggested().map(s => ({
+        id: s.id, lat: s.lat||lat, lon: s.lon||lon,
+        name: s.name||null, typeInfo: TYPES[s.type]||TYPES.toilets,
+        address: s.address||null, hours: s.hours||null,
+        phone: null, website: null,
+        wheelchair: s.wc||null, fee: null, babyChange: false,
+        unisex: false, female: false, male: false, supervised: false,
+        notes: s.notes||null,
+        dist: haversine(lat, lon, s.lat||lat, s.lon||lon),
+        isSuggested: true,
+        isSeed: s.isSeed||false,
+      }));
+      results = [...results, ...sugg].sort((a,b) => a.dist - b.dist);
+
+      this.state.all = results;
+      if (!results.length) { UI.showEmpty(); return; }
+
+      // Render immediately, then silently enrich hours via Google Places if key set
+      const filtered = this._applyFilter(results);
+      this.state.shown = Math.min(CFG.pageSize, filtered.length);
+      UI.renderResults(filtered.slice(0, this.state.shown), filtered.length);
+      MapSvc.addMarkers(results);
+
+      // Async enrichment — re-renders cards quietly if hours are added
+      if (GooglePlaces.getKey()) {
+        GooglePlaces.enrichHours(results.slice(0, 20)).then(() => {
+          // Refresh visible cards that got new hours data
+          results.slice(0, this.state.shown).forEach(p => {
+            if (p.hours) UI.refreshCard(p);
+          });
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      UI.showError('Failed to load data. Check your connection and try again.');
+    }
+  },
+
+  _applyFilter(places) {
+    const openOnly  = document.getElementById('open-only').checked;
+    const codeFirst = document.getElementById('code-first')?.checked;
+
+    let list = openOnly ? places.filter(p => isOpenNow(p.hours) !== false) : [...places];
+
+    if (codeFirst) {
+      // Split into coded / uncoded, each sorted by distance
+      const coded   = list.filter(p =>  DS.getPin(p.id)).sort((a,b) => a.dist - b.dist);
+      const uncoded = list.filter(p => !DS.getPin(p.id)).sort((a,b) => a.dist - b.dist);
+      list = [...coded, ...uncoded];
+    }
+    return list;
+  },
+
+  _refilter() {
+    if (!this.state.all.length) return;
+    const filtered = this._applyFilter(this.state.all);
+    this.state.shown = Math.min(CFG.pageSize, filtered.length);
+    UI.renderResults(filtered.slice(0, this.state.shown), filtered.length);
+  },
+
+  loadMore() {
+    const filtered = this._applyFilter(this.state.all);
+    const next = Math.min(this.state.shown + CFG.pageSize, filtered.length);
+    const batch = filtered.slice(this.state.shown, next);
+    this.state.shown = next;
+    UI.appendCards(batch);
+    MapSvc.addMarkers(batch.filter(p => !MapSvc.markers[p.id]));
+  },
+
+  selectPlace(id, fromList) {
+    this.state.selId = id;
+    const place = this.state.all.find(p => p.id === id);
+    if (!place) return;
+
+    // Highlight card
+    document.querySelectorAll('.result-card').forEach(c => c.classList.remove('selected'));
+    const card = document.querySelector(`.result-card[data-id="${escH(id)}"]`);
+    if (card) {
+      card.classList.add('selected');
+      if (!fromList) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    MapSvc.select(id, this.state.all);
+    UI.openDetail(place);
+  },
+
+  closeDetail() {
+    UI.closeDetail();
+    this.state.selId = null;
+    MapSvc.selId = null;
+  },
+
+  async submitSuggestion() {
+    const name  = document.getElementById('sg-name')?.value.trim();
+    const addr  = document.getElementById('sg-addr')?.value.trim();
+    const type  = document.getElementById('sg-type')?.value;
+    const code  = document.getElementById('sg-code')?.value.trim();
+    const hours = document.getElementById('sg-hours')?.value.trim();
+    const wc    = document.getElementById('sg-wc')?.value;
+    const notes = document.getElementById('sg-notes')?.value.trim();
+
+    if (!addr) { toast('Please enter an address'); return; }
+
+    let lat = this.state.uLat || 0, lon = this.state.uLon || 0;
+    try {
+      const g = await Geo.geocode(addr);
+      lat = g.lat; lon = g.lon;
+    } catch {}
+
+    DS.addSuggested({ name, address: addr, type, code, hours, wc, notes, lat, lon });
+    if (code) DS.confirmPin(`usr-${Date.now()}`, code);
+
+    document.getElementById('suggest-modal')?.remove();
+    toast('Spot added — thank you! 🌿');
+    if (this.state.uLat) this._search(this.state.uLat, this.state.uLon);
+  },
+};
+
+// BOOT
+App.init();
+
+// Register service worker (only works over https:// or localhost, not file://)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
